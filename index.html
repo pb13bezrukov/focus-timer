@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ритм • Таймер фокуса</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:500 16px Arial,sans-serif;--ink:#17263a;color:var(--ink);background:#ffd9ac}#land{position:fixed;inset:0;width:100%;height:100%;z-index:-1}
+main{min-height:100svh;display:flex;flex-direction:column;justify-content:space-between;padding:clamp(20px,4vw,60px);padding-block:clamp(22px,4.7vh,54px)}
+header,footer,.row,nav,button,.brand{display:flex;align-items:center;gap:12px}header,footer{justify-content:space-between}.brand{font-size:27px;font-weight:bold;letter-spacing:-1px;gap:9px}
+svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.brand svg{width:36px;height:36px;stroke-width:2}
+button{color:inherit;cursor:pointer;background:#ffffff4d;border:1px solid #ffffff66;justify-content:center;border-radius:40px;height:46px;min-width:46px;font:inherit;transition:.18s}button:hover{background:#ffffff99;transform:translateY(-2px)}button:active{transform:scale(.96)}
+section{display:flex;flex-direction:column;align-items:center;margin:8vh 0 17vh}
+nav{background:#fff7eb66;padding:5px;border:1px solid #fff9;border-radius:50px;gap:2px}nav button{background:none;border:none;padding:0 22px;font-size:15px;height:40px}nav [aria-pressed=true]{background:#fffaf1;box-shadow:0 2px 6px #542c2514;font-weight:600}
+#time{font-size:clamp(90px,min(19vw,26vh),260px);font-weight:600;letter-spacing:-.068em;line-height:1.15;padding-right:.068em;margin:1vh 0 2.5vh;font-variant-numeric:tabular-nums}
+.controls button{height:60px;width:60px;background:#fff7ec88}.controls button:hover{background:#fff7ec}.controls svg{width:24px;height:24px}#play,form button{background:var(--ink);color:white;border:none;width:180px;font-size:19px;font-weight:600}#play:hover,form button:hover{background:#304660}
+footer{color:white}footer button{background:#ffffff13;border-color:#fff6;height:40px;min-width:40px}footer button:hover{background:#fff4}footer .row{gap:9px}#place{margin-left:9px;font-size:17px}#stats{gap:10px;font-size:15px}
+dialog{background:#fffaf3;border:0;border-radius:26px;padding:28px;width:min(92vw,390px);color:inherit}dialog::backdrop{background:#0b1c3355;backdrop-filter:blur(6px)}h2{margin:0}form label{display:flex;align-items:center;justify-content:space-between;margin:18px 0}input{font:inherit;border:1px solid #ccd1d6;border-radius:10px;padding:9px;width:78px}form button{width:100%;font-size:16px}small{display:block;margin:10px 0 20px;line-height:1.4}
+@media(max-width:620px){main{padding-inline:16px}.brand{font-size:22px}.row{gap:6px}header button{min-width:39px;height:39px}nav button{font-size:13px;padding:0 11px}#time{font-size:33vw;margin:2vh 0 4vh}#play{width:145px}.controls button{width:50px;height:50px}#place,#stats{font-size:13px;margin-left:2px}footer button{min-width:34px;height:34px}footer .row{gap:5px}section{margin-bottom:20vh}}
+</style>
+<canvas id="land" aria-hidden="true"></canvas>
+<main>
+<header><div class="brand"><svg viewBox="0 0 32 32"><path d="M2 21H30M6 25H26M11 29H21M3 13l3 1M8 6l2 3M16 3v4M24 6l-2 3M29 13l-3 1"/><path fill="currentColor" d="M8 20a8 8 0 0 1 16 0Z"/></svg>Ритм</div>
+<div class="row"><button id="sound"></button><button id="settings"></button><button id="full"></button></div></header>
+<section>
+<nav><button>Фокус</button><button>Перерыв</button><button>Долгий отдых</button></nav>
+<div id="time" role="timer">25:00</div>
+<div class="row controls"><button id="reset"></button><button id="play"></button><button id="next"></button></div>
+</section>
+<footer><div class="row"><button id="left"></button><button id="right"></button><span id="place"></span></div><div class="row" id="stats"></div></footer>
+</main>
+<dialog id="modal"><form><header><h2>Таймер</h2><button type="button" id="close"></button></header>
+<label>Фокус, мин<input type="number" min="1" max="99" required></label>
+<label>Перерыв, мин<input type="number" min="1" max="99" required></label>
+<label>Долгий отдых, мин<input type="number" min="1" max="99" required></label>
+<small>После четырёх фокус-сеансов вас ждёт долгий отдых. Изменение времени сбросит текущий отсчёт.</small><button>Сохранить</button></form></dialog>
+<script>
+const $=id=>document.getElementById(id),paths={
+sound:'M3 9h4l5-4v14l-5-4H3Z M16 9q3 3 0 6M19 5q7 7 0 14',
+mute:'M3 9h4l5-4v14l-5-4H3Z M16 10l5 5m0-5-5 5',
+settings:'M4 7h5m5 0h6M4 17h9m5 0h2M14 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M18 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0',
+full:'M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5',reset:'M4 5v6h6M4 11a8 8 0 1 1 2 7',
+next:'M6 5l10 7-10 7ZM19 5v14',play:'M6 4l13 8-13 8Z',pause:'M6 5h3v14H6ZM15 5h3v14h-3Z',left:'M15 6l-6 6 6 6',right:'M9 6l6 6-6 6',close:'M6 6l12 12M6 18 18 6',stats:'M12 2a10 10 0 1 0 .01 0M8 12l3 3 5-6'}
+function icon(i){return '<svg viewBox="0 0 24 24"><path fill="'+(['play','pause'].includes(i)?'currentColor':'none')+'" d="'+paths[i]+'"/></svg>'}
+function btn(i,title,fn,k=i,label=''){let b=$(i);b.innerHTML=icon(k)+label;b.title=title;b.setAttribute('aria-label',title);b.onclick=fn}
+let data={mins:[25,5,15],scene:0,sound:true,count:0,mode:0,remaining:1500000,end:0}
+try{Object.assign(data,JSON.parse(localStorage.ritm))}catch{}
+function save(){try{localStorage.ritm=JSON.stringify(data)}catch{}}
+let tabs=[...document.querySelectorAll('nav button')],audio
+function ring(){if(!audio||!data.sound)return;[523,659,784].forEach((f,i)=>{let o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime+i*.22;o.frequency.value=f;g.gain.setValueAtTime(.14,t);g.gain.exponentialRampToValueAtTime(.0001,t+1.6);o.connect(g).connect(audio.destination);o.start(t);o.stop(t+1.6)})}
+function select(m){data.mode=m;data.end=0;data.remaining=data.mins[m]*60000;update()}
+function advance(done=false){if(done&&!data.mode)data.count++;select(data.mode?0:done&&data.count%4===0?2:1)}
+function tick(){
+let day=new Date().toDateString()
+if(data.day!==day){data.count=0;data.day=day;save()}
+$('stats').innerHTML=icon('stats')+'Сегодня · '+data.count
+let ms=data.end?data.end-Date.now():data.remaining
+if(ms<=0){ring();advance(true);return}
+let n=Math.ceil(ms/1000),v=[Math.floor(n/60),n%60].map(x=>String(x).padStart(2,'0')).join(':')
+if($('time').textContent!==v)$('time').textContent=v
+document.title=v+' • '+tabs[data.mode].textContent+' — Ритм'
+}
+function enable(){if(window.AudioContext){audio??=new AudioContext();audio.resume()}}
+function toggle(){if(data.end){data.remaining=data.end-Date.now();data.end=0}else{enable();data.end=Date.now()+data.remaining}update()}
+function update(){
+tabs.forEach((b,i)=>{b.setAttribute('aria-pressed',i===data.mode);b.onclick=()=>{if(i!==data.mode)select(i)}})
+let s=data.end?'Пауза':data.remaining===data.mins[data.mode]*60000?'Начать':'Продолжить'
+btn('play',s,toggle,data.end?'pause':'play',s)
+btn('sound',data.sound?'Отключить сигнал':'Включить сигнал',()=>{data.sound=!data.sound;if(data.sound){enable();ring()}update()},data.sound?'sound':'mute')
+save();tick()}
+btn('reset','Сбросить',()=>select(data.mode));btn('next','Следующий этап',()=>advance())
+btn('full','Полный экран',()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen())
+if(!document.fullscreenEnabled)$('full').style.display='none'
+let fields=[...document.querySelectorAll('input')]
+btn('settings','Настроить время',()=>{fields.forEach((x,i)=>x.value=data.mins[i]);$('modal').showModal()})
+btn('close','Закрыть',()=>$('modal').close())
+document.querySelector('form').onsubmit=e=>{e.preventDefault();let mins=fields.map(x=>+x.value);if(String(mins)!==String(data.mins)){data.mins=mins;select(data.mode)}$('modal').close()}
+document.onkeydown=e=>{if(e.code==='Space'&&!$('modal').open&&e.target===document.body){e.preventDefault();toggle()}}
+update();setInterval(tick,250)
+function draw(){
+let c=$('land'),g=c.getContext('2d'),w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio,2),s=data.scene
+c.width=w*d;c.height=h*d;g.scale(d,d)
+$('place').textContent=['Тихая бухта','Синий час','Сосновый бор'][s]
+let p=[['#92bbcd','#ffdbc0','#ffab75','#ef9481','#956e84','#4c536e','#293953','#101f31'],['#8e9ace','#e8d7fc','#ffb9cf','#a794cd','#6864aa','#404479','#24294e','#11142f'],['#90c4b8','#f8edc0','#ffcd81','#c7ac76','#728d78','#3c6763','#204448','#10292e']][s]
+let seed=373+s*333,r=()=>((seed=seed*16807%2147483647)/2147483647),H=h*.733,X=w*(s===1?.26:.746),R=Math.min(w*.083,h*.096)
+function grad(a,b,...stops){let t=g.createLinearGradient(0,a,0,b);stops.forEach((v,i)=>t.addColorStop(i/(stops.length-1),v));return t}
+function rect(x,y,a,b,f){g.fillStyle=f;g.fillRect(x,y,a,b)}
+function poly(points,f){g.beginPath();points.forEach(([x,y])=>g.lineTo(x,y));g.fillStyle=f;g.fill()}
+rect(0,0,w,H+1,grad(0,H,p[0],p[1],p[2]))
+let Y=H-R*.73-(w<700?h*.065:0),t=g.createRadialGradient(X,Y,R,X,Y,R*3.5);t.addColorStop(0,'#fff5b890');t.addColorStop(1,'#fff5b800');rect(0,0,w,H,t)
+g.beginPath();g.arc(X,Y,R,0,7);g.fillStyle='#ffface';g.fill()
+for(let i=0;i<60;i++){let x=r()*w,y=r()*H,a=r()*w*.18;poly([[x-a,y],[x,y-r()*4],[x+a,y]],'#fff9e42b')}
+rect(0,H,w,h-H,grad(H,h,p[2],p[4],p[6]))
+for(let i=0;i<3000;i++){let u=r(),y=H+u*(h-H),x=r()*w,l=r()*w*.05;rect(x-l/2,y,l,.4+r()*1.6,Math.abs(x-X)<R*(.35+u)*r()?'#fffaceaa':r()>.5?'#ffffff24':'#1c274423')}
+function pine(x,y,a,f){rect(x-a*.016,y-a,a*.032,a,f);for(let i=1;i<13;i++){let b=a*i/13,m=b*(.13+r()*.09);poly([[x,y-a+b*.57],[x-m,y-a+b],[x,y-a+b*.93],[x+m,y-a+b*1.04]],f)}}
+for(let j=0;j<5;j++)for(let side of [-1,1]){
+let len=w*([.66,.47,.35,.23,.31][j]+r()*.12),base=H+h*[0,.009,.048,.115,.235][j],a=h*(w<700?.6:1)*[.19,.165,.135,.145,.218][j]*(side===1?.81:1),f=p[3+j],pts=[],noise=0
+for(let i=0;i<len;i+=1.5){
+let u=i/len,x=side===1?w-i:i
+noise=noise*.93+(r()-.5)*h*.006
+let y=base-a*(1-u)*(.88+.15*Math.cos(14*u+j+side)+.07*Math.sin(40*u+j)+.024*Math.sin(84*u))+noise*(1-u)
+pts.push([x,y]);if(j>=2&&r()<.52)pine(x,y+3,(4+r()**3*h*[0,0,.022,.054,.21][j])*(1-u)**1.4,f)
+}
+poly([...pts,[pts.at(-1)[0],base+1],[pts[0][0],base+1]],f)
+}
+for(let i=0;i<6;i++){let x=w*.13+r()*w*.13,y=h*(w<700?.16+r()*.07:.41+r()*.13),a=3+r()*7;g.strokeStyle=p[6];g.lineWidth=1.5;g.beginPath();g.moveTo(x-a,y-a*.35);g.quadraticCurveTo(x,y-a*.28,x,y+a*.28);g.quadraticCurveTo(x+a*.35,y-a*.42,x+a,y-a*.6);g.stroke()}
+rect(0,h*.8,w,h*.2,grad(.8*h,h,'#10192900',p[7]))
+let pixels=g.getImageData(0,0,c.width,c.height),z=pixels.data
+for(let i=0;i<z.length;i+=4){let n=(r()-.5)*10;z[i]+=n;z[i+1]+=n;z[i+2]+=n}g.putImageData(pixels,0,0)
+}
+for(let [id,v] of [['left',-1],['right',1]])btn(id,v<0?'Предыдущий пейзаж':'Следующий пейзаж',()=>{data.scene=(data.scene+v+3)%3;save();draw()})
+window.onresize=draw;draw()
+</script></html>
